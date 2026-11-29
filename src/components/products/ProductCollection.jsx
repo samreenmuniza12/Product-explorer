@@ -1,272 +1,127 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { getProducts } from '../../services/productApi'
-import { currency } from '../../utils/currency'
-import { getProductDetailsUrl, navigateOnClick } from '../../utils/productNavigation'
+import ProductCard from './ProductCard'
+import ProductFilters from './ProductFilters'
 
-function ProductCard({ product }) {
-  const detailsUrl = getProductDetailsUrl(product.id)
+const BATCH_SIZE = 12
+const DEFAULT_FILTERS = { q: '', category: 'all', sort: 'default', min: '', max: '' }
 
-  return (
-    <article className="h-full overflow-hidden rounded-2xl border border-black/10 bg-white">
-      <div className="aspect-[4/3] bg-[#eeeee8] p-6 sm:p-8">
-        <img
-          src={product.image}
-          alt={product.name}
-          width="400"
-          height="300"
-          loading="lazy"
-          className="h-full w-full object-contain"
-        />
-      </div>
-
-      <div className="p-5">
-        <p className="text-xs font-medium tracking-widest text-[#716f68] uppercase">
-          {product.category}
-        </p>
-        <h3 className="mt-2 text-lg leading-snug font-semibold tracking-tight">
-          {product.name}
-        </h3>
-        <div className="mt-5 flex items-center justify-between gap-3 border-t border-black/10 pt-4">
-          <p className="text-lg font-semibold">
-            {currency.format(product.price)}
-          </p>
-          <span className="text-xs text-[#716f68]">USD</span>
-        </div>
-        <a
-          href={detailsUrl}
-          aria-label={`View details for ${product.name}`}
-          onClick={(event) => navigateOnClick(event, detailsUrl)}
-          className="mt-4 inline-flex rounded-sm text-sm font-medium text-[#6d48e5] underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#6d48e5]"
-        >
-          View details
-        </a>
-      </div>
-    </article>
-  )
-}
-
-function readFilter(key, fallback = '') {
-  return new URLSearchParams(window.location.search).get(key) || fallback
+function readFilters() {
+  const params = new URLSearchParams(window.location.search)
+  return Object.fromEntries(Object.entries(DEFAULT_FILTERS).map(([key, fallback]) => [key, params.get(key) || fallback]))
 }
 
 export default function ProductCollection() {
   const [products, setProducts] = useState([])
   const [status, setStatus] = useState('loading')
   const [attempt, setAttempt] = useState(0)
-  const [search, setSearch] = useState(() => readFilter('q'))
-  const [sort, setSort] = useState(() => readFilter('sort', 'default'))
-  const [category, setCategory] = useState(() => readFilter('category', 'all'))
-
-  const categories = [...new Set(products.map((product) => product.category))]
-    .sort((a, b) => a.localeCompare(b))
-  const [minPrice, setMinPrice] = useState(() => readFilter('min'))
-  const [maxPrice, setMaxPrice] = useState(() => readFilter('max'))
+  const [filters, setFilters] = useState(readFilters)
+  const [visibleCount, setVisibleCount] = useState(BATCH_SIZE)
+  const firstNewIndex = useRef(null)
+  const firstNewCard = useRef(null)
+  const categories = [...new Set(products.map(product => product.category))].sort((a, b) => a.localeCompare(b))
+  const hasFilters = Object.entries(DEFAULT_FILTERS).some(([key, value]) => filters[key] !== value)
 
   useEffect(() => {
     const url = new URL(window.location.href)
-    const filters = {
-      q: search,
-      category: category === 'all' ? '' : category,
-      sort: sort === 'default' ? '' : sort,
-      min: minPrice,
-      max: maxPrice,
-    }
-
     for (const [key, value] of Object.entries(filters)) {
-      if (value === '') url.searchParams.delete(key)
+      if (value === DEFAULT_FILTERS[key]) url.searchParams.delete(key)
       else url.searchParams.set(key, value)
     }
-
-    if (url.href !== window.location.href) {
-      window.history.replaceState(window.history.state, '', url)
-    }
-  }, [search, category, sort, minPrice, maxPrice])
-
-  const minimum = minPrice === '' ? 0 : Number(minPrice)
-  const maximum = maxPrice === '' ? Infinity : Number(maxPrice)
-  const invalidRange = minimum > maximum
-
-  const query = search.trim().toLowerCase()
-  const filteredProducts = products.filter((product) =>
-    product.name.toLowerCase().includes(query) &&
-    (category === 'all' || product.category === category) &&
-    product.price >= minimum &&
-    product.price <= maximum,
-  )
+    if (url.href !== window.location.href) window.history.replaceState(window.history.state, '', url)
+  }, [filters])
 
   useEffect(() => {
     const controller = new AbortController()
-
     async function loadProducts() {
       try {
         const items = await getProducts(controller.signal)
-
         if (controller.signal.aborted) return
-
         setProducts(items)
         setStatus('success')
       } catch {
-        if (controller.signal.aborted) return
-
-        setStatus('error')
+        if (!controller.signal.aborted) setStatus('error')
       }
     }
-
     loadProducts()
-
     return () => controller.abort()
   }, [attempt])
 
-  function handleRetry() {
-    setStatus('loading')
-    setAttempt((previous) => previous + 1)
+  useEffect(() => {
+    if (firstNewIndex.current !== null) {
+      firstNewCard.current?.focus()
+      firstNewIndex.current = null
+    }
+  }, [visibleCount])
+
+  function changeFilter(key, value) {
+    firstNewIndex.current = null
+    setFilters(current => ({ ...current, [key]: value }))
+    setVisibleCount(BATCH_SIZE)
   }
 
-  const visibleProducts = [...filteredProducts].sort((a, b) => {
-    if (sort === 'price-asc') return a.price - b.price
-    if (sort === 'price-desc') return b.price - a.price
-    if (sort === 'name-asc') return a.name.localeCompare(b.name)
+  function clearFilters() {
+    firstNewIndex.current = null
+    setFilters({ ...DEFAULT_FILTERS })
+    setVisibleCount(BATCH_SIZE)
+  }
+
+  const minimum = filters.min === '' ? 0 : Number(filters.min)
+  const maximum = filters.max === '' ? Infinity : Number(filters.max)
+  const invalidRange = !Number.isFinite(minimum) || (filters.max !== '' && !Number.isFinite(maximum)) || minimum < 0 || maximum < 0 || minimum > maximum
+  const query = filters.q.trim().toLowerCase()
+  const matches = products.filter(product => !invalidRange &&
+    product.name.toLowerCase().includes(query) &&
+    (filters.category === 'all' || product.category === filters.category) &&
+    product.price >= minimum && product.price <= maximum,
+  ).sort((a, b) => {
+    if (filters.sort === 'price-asc') return a.price - b.price
+    if (filters.sort === 'price-desc') return b.price - a.price
+    if (filters.sort === 'name-asc') return a.name.localeCompare(b.name)
     return 0
   })
+  const visibleProducts = matches.slice(0, visibleCount)
 
   return (
-    <div className="mt-8" aria-busy={status === 'loading'}>
-      {status === 'loading' && (
-        <p role="status" className="py-12 text-center text-[#66665f]">
-          Loading products...
-        </p>
-      )}
-
+    <div className="mt-5" aria-busy={status === 'loading'}>
+      {status === 'loading' && <p role="status" className="py-12 text-center text-[#66665f]">Loading products...</p>}
       {status === 'error' && (
         <div className="rounded-2xl border border-black/10 bg-white p-8 text-center">
-          <p role="alert" className="text-[#66665f]">
-            Products could not be loaded. Check your connection and try again.
-          </p>
-          <button
-            type="button"
-            onClick={handleRetry}
-            className="mt-5 rounded-full bg-[#25251f] px-6 py-3 text-sm font-medium text-white focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#25251f]"
-          >
-            Retry
-          </button>
+          <p role="alert">Products could not be loaded. Check your connection and try again.</p>
+          <button type="button" onClick={() => { setStatus('loading'); setAttempt(value => value + 1) }}
+            className="mt-5 min-h-11 rounded-full bg-[#25251f] px-6 py-3 text-sm font-medium text-white">Retry</button>
         </div>
       )}
-
       {status === 'success' && (
         <>
-          <div className="mb-6">
-            <label htmlFor="product-search" className="mb-2 block text-sm font-medium">
-              Search products
-            </label>
-            <input
-              id="product-search"
-              type="search"
-              value={search}
-              onChange={(event) => setSearch(event.target.value)}
-              placeholder="Try chair or table"
-              className="w-full rounded-xl border border-black/20 bg-white px-4 py-3 text-base focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#25251f] sm:max-w-md"
-            />
-          </div>
-
-          <div className="mb-6">
-            <label htmlFor="product-sort" className="mb-2 block text-sm font-medium">
-              Sort by
-            </label>
-            <select
-              id="product-sort"
-              value={sort}
-              onChange={(event) => setSort(event.target.value)}
-              className="w-full rounded-xl border border-black/20 bg-white px-4 py-3 text-base focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#25251f] sm:max-w-md"
-            >
-              <option value="default">Default order</option>
-              <option value="price-asc">Price: low to high</option>
-              <option value="price-desc">Price: high to low</option>
-              <option value="name-asc">Name: A to Z</option>
-            </select>
-          </div>
-
-          <div className="mb-6 sm:max-w-md">
-            <label htmlFor="product-category" className="mb-2 block text-sm font-medium">
-              Category
-            </label>
-            <select
-              id="product-category"
-              value={category}
-              onChange={(event) => setCategory(event.target.value)}
-              className="w-full rounded-xl border border-black/20 bg-white px-4 py-3 text-base focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#25251f]"
-            >
-              <option value="all">All categories</option>
-              {categories.map((item) => (
-                <option key={item} value={item}>
-                  {item.replaceAll('-', ' ').replace(/\b\w/g, (letter) => letter.toUpperCase())}
-                </option>
-              ))}
-            </select>
-          </div>
-
-          <fieldset className="mb-6 sm:max-w-md">
-            <legend className="mb-2 text-sm font-medium">Price range (USD)</legend>
-            <div className="grid grid-cols-2 gap-3">
-              <div>
-                <label htmlFor="min-price" className="mb-2 block text-sm">
-                  Minimum price
-                </label>
-                <input
-                  id="min-price"
-                  type="number"
-                  min="0"
-                  step="any"
-                  value={minPrice}
-                  onChange={(event) => setMinPrice(event.target.value)}
-                  placeholder="No minimum"
-                  aria-invalid={invalidRange}
-                  aria-describedby={invalidRange ? 'price-error' : undefined}
-                  className="w-full rounded-xl border border-black/20 bg-white px-4 py-3 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#25251f]"
-                />
-              </div>
-              <div>
-                <label htmlFor="max-price" className="mb-2 block text-sm">
-                  Maximum price
-                </label>
-                <input
-                  id="max-price"
-                  type="number"
-                  min="0"
-                  step="any"
-                  value={maxPrice}
-                  onChange={(event) => setMaxPrice(event.target.value)}
-                  placeholder="No maximum"
-                  aria-invalid={invalidRange}
-                  aria-describedby={invalidRange ? 'price-error' : undefined}
-                  className="w-full rounded-xl border border-black/20 bg-white px-4 py-3 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#25251f]"
-                />
-              </div>
-            </div>
-            {invalidRange && (
-              <p id="price-error" role="alert" className="mt-2 text-sm text-red-700">
-                Maximum price must be equal to or greater than minimum price.
-              </p>
-            )}
-          </fieldset>
-
+          <ProductFilters filters={filters} categories={categories} invalidRange={invalidRange}
+            onChange={changeFilter} onClear={clearFilters} hasFilters={hasFilters} />
           <p role="status" className="mb-5 text-sm text-[#66665f]">
-            {products.length === 0
-              ? 'No products available right now.'
-              : filteredProducts.length === 0
-                ? 'No matching products. Try another search.'
-                : `${filteredProducts.length} of ${products.length} products. Demo catalogue powered by DummyJSON.`}
+            {products.length === 0 ? 'No products available right now.' : invalidRange ? 'Check the price range to see products.'
+              : matches.length === 0 ? 'No matching products. Try another search or clear the filters.'
+                : `Showing ${visibleProducts.length} of ${matches.length} products${hasFilters ? ` matching your filters (${products.length} in the catalog)` : ''}.`}
           </p>
-
-          <ul
-            aria-label="Product collection"
-            className="grid list-none grid-cols-1 gap-5 p-0 sm:grid-cols-2 lg:grid-cols-4"
-          >
-            {visibleProducts.map((product) => (
-              <li key={product.id}>
+          {matches.length === 0 && products.length > 0 && !invalidRange && (
+            <div className="rounded-2xl border border-dashed border-black/20 bg-white px-6 py-10 text-center">
+              <h3 className="text-xl font-semibold">Nothing here just yet</h3>
+              <p className="mt-2 text-base text-[#66665f]">Try a broader search or reset your filters.</p>
+              <button type="button" onClick={clearFilters} className="mt-5 min-h-11 rounded-full bg-[#6d48e5] px-5 py-2.5 font-semibold text-white">Reset filters</button>
+            </div>
+          )}
+          <ul aria-label="Product collection" className="grid list-none grid-cols-1 gap-5 p-0 sm:grid-cols-2 lg:grid-cols-4">
+            {visibleProducts.map((product, index) => (
+              <li key={product.id} tabIndex={-1} ref={node => { if (index === firstNewIndex.current) firstNewCard.current = node }} className="rounded-2xl">
                 <ProductCard product={product} />
               </li>
             ))}
           </ul>
+          {visibleProducts.length < matches.length && (
+            <div className="mt-8 flex justify-center">
+              <button type="button" onClick={() => { firstNewIndex.current = visibleCount; setVisibleCount(count => count + BATCH_SIZE) }}
+                className="min-h-11 rounded-full border border-[#6d48e5] bg-white px-8 py-3 font-semibold text-[#5835c4] hover:bg-[#f2edff]">Load more products</button>
+            </div>
+          )}
+          <p className="mt-6 text-center text-sm text-[#66665f]">Demo catalog powered by DummyJSON. Checkout is a simulation.</p>
         </>
       )}
     </div>
