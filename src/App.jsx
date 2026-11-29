@@ -104,7 +104,7 @@ function App() {
       </a>
 
       <header className="border-b border-black/10">
-        <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-4 px-5 py-6 sm:px-8">
+        <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-3 px-5 py-4 sm:px-8">
           <a
             href="./"
             aria-label="Product Explorer home"
@@ -138,7 +138,7 @@ function App() {
                 }
                 className="rounded-full border border-black/15 px-5 py-2.5 text-sm font-medium transition-colors hover:bg-white focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#25251f]"
               >
-                Explore collection <span aria-hidden="true">↗</span>
+                Explore collection
               </a>
               <a
                 href={cartUrl}
@@ -181,26 +181,26 @@ function App() {
             cartQuantity={cartItems.find(item => item.product.id === Number(productId))?.quantity ?? 0} />
         ) : (
           <>
-            <section aria-labelledby="hero-title" className="py-16 sm:py-24">
-              <div className="grid items-end gap-8 lg:grid-cols-[1.4fr_1fr] lg:gap-20">
+            <section aria-labelledby="hero-title" className="py-5 sm:py-6">
+              <div className="grid items-center gap-3 lg:grid-cols-[1.4fr_1fr] lg:gap-8">
                 <div>
-                  <p className="mb-6 flex items-center gap-2 text-xs font-semibold tracking-[0.18em] uppercase">
+                  <p className="mb-2 hidden items-center gap-2 text-sm sm:flex font-semibold tracking-[0.18em] uppercase">
                     <span aria-hidden="true" className="size-2 rounded-full bg-[#6d48e5]" />
                     A little less searching
                   </p>
                   <h1
                     id="hero-title"
-                    className="max-w-3xl text-5xl leading-[1.06] font-semibold tracking-[-0.055em] sm:text-7xl lg:text-8xl"
+                    className="max-w-3xl text-[2rem] leading-tight font-semibold tracking-[-0.04em] sm:text-4xl lg:text-5xl"
                   >
-                    Find your next
-                    <br />
+                    Find your next{' '}
+
                     <span className="text-[#6d48e5]">good find.</span>
                   </h1>
                 </div>
 
-                <p className="max-w-sm text-base leading-7 text-[#66665f] sm:text-lg sm:leading-8">
-                  Explore the details. Compare your options.
-                  Discover products that fit your everyday.
+                <p className="max-w-md text-base leading-6 text-[#66665f]">
+                  Everyday products. Find what fits.
+
                 </p>
               </div>
             </section>
@@ -208,7 +208,7 @@ function App() {
             <section
               id="collection"
               aria-labelledby="collection-title"
-              className="scroll-mt-8 border-t border-black/15 py-8"
+              className="scroll-mt-4 border-t border-black/15 py-5"
             >
               <div className="flex flex-wrap items-baseline justify-between gap-3">
                 <h2 id="collection-title" className="text-2xl font-semibold tracking-tight">
