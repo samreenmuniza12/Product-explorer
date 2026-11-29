@@ -1,9 +1,9 @@
-const API_BASE_URL = import.meta.env.DEV ? '/api/dummyjson' : 'https://dummyjson.com'
+const API_BASE_URL = "/api/dummyjson"
 const PRODUCTS_URL = `${API_BASE_URL}/products?limit=0&select=id,title,category,price,thumbnail`
 const PRODUCT_URL = `${API_BASE_URL}/products/`
 
 function getImageUrl(imageUrl) {
-  if (!import.meta.env.DEV || typeof imageUrl !== 'string') return imageUrl
+  if (typeof imageUrl !== 'string') return imageUrl
 
   return imageUrl.replace(
     /^https:\/\/cdn\.dummyjson\.com(?=\/|[?#]|$)/,
